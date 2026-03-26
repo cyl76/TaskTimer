@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>項目計時器 Task Timer</title>
+    
+    <!-- PWA 關鍵設定 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="項目計時器">
+    <link rel="apple-touch-icon" href="https://i.postimg.cc/XYgVwkjQ/tu-pian-20260224160025-85-8.jpg">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#F5F1E9">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        
+        :root {
+            --bg-beige: #F5F1E9;
+            --card-cream: #FFFDF9;
+            --accent-brown: #8B735B;
+            --primary-green: #7A9D8C;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: var(--bg-beige);
+            color: var(--accent-brown);
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+            padding-top: env(safe-area-inset-top);
+        }
+
+        .timer-card {
+            background-color: var(--card-cream);
+            border-left: 5px solid var(--primary-green);
+            transition: transform 0.2s ease, opacity 0.2s ease;
+            text-align: left;
+            min-height: 80px;
+            display: flex;
+            align-items: center;
+        }
+
+        .timer-card.done {
+            border-left-color: #E6A23C;
+        }
+
+        .icon-container {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .fab-button {
+            background-color: var(--primary-green);
+            color: white;
+            box-shadow: 0 4px 15px rgba(122, 157, 140, 0.4);
+            z-index: 100;
+        }
+
+        .crop-menu {
+            position: fixed;
+            bottom: 100px;
+            right: 16px;
+            left: 16px;
+            background-color: var(--card-cream);
+            border-radius: 24px;
+            box-shadow: 0 -10px 25px rgba(0,0,0,0.1);
+            transform: translateY(120%);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 90;
+            max-height: 85vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .crop-menu.active {
+            transform: translateY(0);
+        }
+
+        .crop-menu-header {
+            padding: 20px 20px 10px 20px;
+            background-color: var(--card-cream);
+            border-bottom: 1px solid rgba(139, 115, 91, 0.1);
+            z-index: 2;
+        }
+
+        .crop-menu-content {
+            padding: 10px 20px 20px 20px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.2);
+            backdrop-filter: blur(2px);
+            display: none;
+            z-index: 80;
+        }
+
+        .glass-header {
+            background: rgba(255, 253, 249, 0.8);
+            backdrop-filter: blur(10px);
+        }
+
+        .custom-form {
+            display: none;
+            background: #fdfcf8;
+            border: 2px dashed #ddd6c1;
+            padding: 15px;
+            border-radius: 20px;
+            margin-bottom: 15px;
+        }
+
+        .custom-form.active {
+            display: block;
+        }
+
+        .time-input-group {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .time-unit-box {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .time-unit-label {
+            font-size: 10px;
+            font-weight: bold;
+            color: #999;
+            margin-top: 4px;
+        }
+
+        .favorite-star {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            font-size: 14px;
+            color: #d1d1d1;
+            transition: color 0.2s;
+            padding: 4px;
+            z-index: 10;
+        }
+
+        .favorite-star.active {
+            color: #f1c40f;
+        }
+
+        .delete-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            font-size: 14px;
+            color: #ffcccc;
+            padding: 4px;
+            z-index: 10;
+        }
+
+        .sort-pill {
+            background: #eeebe3;
+            color: #8b735b;
+            padding: 4px 12px;
+            border-radius: 99px;
+            font-size: 11px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+
+        .sort-pill.active {
+            background: var(--primary-green);
+            color: white;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease forwards;
+        }
+    </style>
+</head>
+<body class="safe-area-inset">
+
+    <div id="app" class="max-w-md mx-auto min-h-screen flex flex-col p-4 pb-24">
+        <!-- 頂部標題區域 -->
+        <header class="mb-8 mt-2 glass-header p-6 rounded-3xl shadow-sm relative text-center">
+            <h1 class="text-2xl font-bold" style="color: var(--accent-brown);">項目計時器</h1>
+            <p class="text-xs font-medium tracking-widest opacity-60 uppercase">Task Timer</p>
+        </header>
+
+        <!-- 正在計時清單 -->
+        <section id="active-section">
+            <div class="flex flex-col gap-3 mb-4 px-2">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-sm font-bold uppercase tracking-widest flex items-center opacity-80" style="color: var(--accent-brown);">
+                        <i class="fas fa-hourglass-half mr-2"></i> 進度列表
+                    </h2>
+                    <!-- 排序切換 -->
+                    <div class="flex gap-1">
+                        <button onclick="changeSort('harvest')" id="sort-harvest" class="sort-pill active">
+                            <i class="fas fa-clock mr-1"></i>完成時間
+                        </button>
+                        <button onclick="changeSort('setup')" id="sort-setup" class="sort-pill">
+                            <i class="fas fa-history mr-1"></i>設定時間
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="active-list" class="space-y-4"></div>
+            <p id="empty-msg" class="text-center py-10 rounded-3xl border-2 border-dashed border-stone-300 text-stone-400 mt-4">
+                目前沒有正在等待的項目
+            </p>
+        </section>
+
+        <!-- 背景遮罩 -->
+        <div id="overlay" class="overlay" onclick="toggleMenu()"></div>
+
+        <!-- 選擇種子選單 -->
+        <div id="crop-menu" class="crop-menu">
+            <div class="crop-menu-header flex justify-between items-center">
+                <h3 class="font-bold">選擇項目</h3>
+                <div class="flex gap-2">
+                    <button onclick="toggleCustomForm()" class="text-xs bg-stone-100 px-3 py-1 rounded-full text-stone-500 font-bold active:bg-stone-200">
+                        <i class="fas fa-plus mr-1"></i>自定義
+                    </button>
+                    <button onclick="toggleMenu()" class="text-stone-400 w-8 h-8 flex items-center justify-center rounded-full active:bg-stone-100">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="crop-menu-content">
+                <!-- 自定義表單 -->
+                <div id="custom-form" class="custom-form animate-fade-in">
+                    <div class="grid grid-cols-4 gap-3 mb-4">
+                        <div class="col-span-1">
+                            <label class="text-[10px] font-bold text-stone-400 block mb-1">圖示</label>
+                            <input type="text" id="custom-emoji" placeholder="🪴" class="w-full h-11 bg-white border border-stone-200 rounded-xl p-2 text-center text-xl shadow-inner">
+                        </div>
+                        <div class="col-span-3">
+                            <label class="text-[10px] font-bold text-stone-400 block mb-1">名稱</label>
+                            <input type="text" id="custom-name" placeholder="輸入項目名稱" class="w-full h-11 bg-white border border-stone-200 rounded-xl px-3 shadow-inner">
+                        </div>
+                        
+                        <div class="col-span-4 mt-1">
+                            <label class="text-[10px] font-bold text-stone-400 block mb-1">時間</label>
+                            <div class="time-input-group">
+                                <div class="time-unit-box">
+                                    <input type="number" id="custom-days" min="0" placeholder="0" class="w-full h-11 bg-white border border-stone-200 rounded-xl text-center font-mono shadow-inner">
+                                    <span class="time-unit-label">DAYS</span>
+                                </div>
+                                <div class="time-unit-box">
+                                    <input type="number" id="custom-hours" min="0" max="23" placeholder="0" class="w-full h-11 bg-white border border-stone-200 rounded-xl text-center font-mono shadow-inner">
+                                    <span class="time-unit-label">HOURS</span>
+                                </div>
+                                <div class="time-unit-box">
+                                    <input type="number" id="custom-mins" min="0" max="59" placeholder="0" class="w-full h-11 bg-white border border-stone-200 rounded-xl text-center font-mono shadow-inner">
+                                    <span class="time-unit-label">MINS</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="addCustomAndStart()" class="w-full bg-[#7A9D8C] text-white py-3 rounded-xl text-sm font-bold shadow-md active:scale-95 transition-transform flex items-center justify-center gap-2">
+                        <i class="fas fa-play"></i> 開始計時
+                    </button>
+                </div>
+
+                <!-- 作物圖格 -->
+                <div class="grid grid-cols-3 gap-3" id="crop-grid"></div>
+            </div>
+        </div>
+
+        <!-- 懸浮按鈕 -->
+        <button onclick="toggleMenu()" class="fab-button fixed bottom-8 right-6 w-14 h-14 rounded-full flex items-center justify-center text-2xl">
+            <i id="fab-icon" class="fas fa-plus"></i>
+        </button>
+
+        <!-- 提示框 -->
+        <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 bg-stone-800 text-stone-100 px-6 py-3 rounded-2xl shadow-2xl opacity-0 transition-all duration-300 pointer-events-none text-sm z-[110]">
+            已儲存
+        </div>
+    </div>
+
+    <script>
+        const defaultCrops = [
+            { id: 'tomato', name: '番茄', growthTime: 15, emoji: '🍅' },
+            { id: 'pineapple', name: '鳳梨', growthTime: 30, emoji: '🍍' },
+            { id: 'potato', name: '馬鈴薯', growthTime: 60, emoji: '🥔' },
+            { id: 'carrot', name: '胡蘿蔔', growthTime: 120, emoji: '🥕' },
+            { id: 'wheat', name: '小麥', growthTime: 240, emoji: '🌾' },
+            { id: 'strawberry', name: '草莓', growthTime: 360, emoji: '🍓' },
+            { id: 'eggplant', name: '茄子', growthTime: 420, emoji: '🍆' },
+            { id: 'lettuce', name: '生菜', growthTime: 480, emoji: '🥬' },
+            { id: 'grape', name: '葡萄', growthTime: 600, emoji: '🍇' },
+            { id: 'corn', name: '玉米', growthTime: 720, emoji: '🌽' },
+            { id: 'cocoa', name: '可可豆', growthTime: 300, emoji: '🍫' },
+            { id: 'tea', name: '茶葉', growthTime: 720, emoji: '🍵' },
+            { id: 'avocado', name: '酪梨', growthTime: 360, emoji: '🥑' }
+        ];
+
+        let activeTimers = [];
+        let customCrops = []; 
+        let favorites = []; 
+        let sortMode = 'harvest'; // 'harvest' 或 'setup'
+
+        function toggleMenu() {
+            const menu = document.getElementById('crop-menu');
+            const overlay = document.getElementById('overlay');
+            const icon = document.getElementById('fab-icon');
+            const isActive = menu.classList.toggle('active');
+            overlay.style.display = isActive ? 'block' : 'none';
+            icon.className = isActive ? 'fas fa-times' : 'fas fa-plus';
+            
+            if (!isActive) {
+                document.getElementById('custom-form').classList.remove('active');
+            }
+        }
+
+        function toggleCustomForm() {
+            document.getElementById('custom-form').classList.toggle('active');
+        }
+
+        function changeSort(mode) {
+            sortMode = mode;
+            document.getElementById('sort-harvest').classList.toggle('active', mode === 'harvest');
+            document.getElementById('sort-setup').classList.toggle('active', mode === 'setup');
+            localStorage.setItem('town_sort_mode', mode);
+            updateUI(true);
+        }
+
+        function toggleFavorite(id, event) {
+            event.stopPropagation();
+            const index = favorites.indexOf(id);
+            if (index > -1) {
+                favorites.splice(index, 1);
+            } else {
+                favorites.push(id);
+            }
+            localStorage.setItem('town_favorites_v11', JSON.stringify(favorites));
+            initCropGrid();
+        }
+
+        function deleteCustomCrop(id, name, event) {
+            event.stopPropagation();
+            if (confirm(`確定要刪除 ${name} 嗎？`)) {
+                customCrops = customCrops.filter(c => c.id !== id);
+                favorites = favorites.filter(fid => fid !== id);
+                
+                localStorage.setItem('town_custom_crops_v11', JSON.stringify(customCrops));
+                localStorage.setItem('town_favorites_v11', JSON.stringify(favorites));
+                
+                initCropGrid();
+                showToast(`已刪除 ${name}`);
+            }
+        }
+
+        function initCropGrid() {
+            const grid = document.getElementById('crop-grid');
+            grid.innerHTML = '';
+            
+            let allCrops = [...customCrops, ...defaultCrops];
+            
+            allCrops.sort((a, b) => {
+                const aFav = favorites.includes(a.id) ? 1 : 0;
+                const bFav = favorites.includes(b.id) ? 1 : 0;
+                return bFav - aFav; 
+            });
+            
+            allCrops.forEach(crop => {
+                const isFav = favorites.includes(crop.id);
+                const btn = document.createElement('div');
+                btn.className = 'crop-card p-3 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer active:scale-95 bg-[#fcfaf5] border border-[#eeebe3] relative min-h-[100px] shadow-sm';
+                
+                let iconHtml = crop.icon 
+                    ? `<img src="${crop.icon}" class="w-10 h-10 object-contain mb-1 pointer-events-none">`
+                    : `<span class="text-3xl mb-1 pointer-events-none">${crop.emoji || '🌱'}</span>`;
+                
+                let timeDisplay = "";
+                const totalMins = crop.growthTime;
+                const d = Math.floor(totalMins / 1440);
+                const h = Math.floor((totalMins % 1440) / 60);
+                const m = totalMins % 60;
+                
+                if (d > 0) timeDisplay += `${d}d`;
+                if (h > 0) timeDisplay += `${h}h`;
+                if (m > 0 || totalMins === 0) timeDisplay += `${m}m`;
+
+                const favBtn = `<div onclick="toggleFavorite('${crop.id}', event)" class="favorite-star ${isFav ? 'active' : ''}">
+                    <i class="${isFav ? 'fas' : 'far'} fa-star"></i>
+                </div>`;
+                
+                const delBtn = crop.isCustom ? `<div onclick="deleteCustomCrop('${crop.id}', '${crop.name}', event)" class="delete-btn">
+                    <i class="fas fa-trash-alt"></i>
+                </div>` : '';
+
+                btn.innerHTML = `${favBtn}${delBtn}${iconHtml}<span class="text-[11px] font-bold pointer-events-none">${crop.name}</span><span class="text-[9px] text-stone-400 mt-1 pointer-events-none">${timeDisplay}</span>`;
+                btn.onclick = () => { startTimer(crop); toggleMenu(); };
+                grid.appendChild(btn);
+            });
+        }
+
+        function addCustomAndStart() {
+            const name = document.getElementById('custom-name').value.trim();
+            const emoji = document.getElementById('custom-emoji').value.trim() || '🌱';
+            
+            const days = parseInt(document.getElementById('custom-days').value) || 0;
+            const hours = parseInt(document.getElementById('custom-hours').value) || 0;
+            const mins = parseInt(document.getElementById('custom-mins').value) || 0;
+
+            const totalMinutes = (days * 1440) + (hours * 60) + mins;
+
+            if (!name || isNaN(totalMinutes) || totalMinutes <= 0) {
+                showToast("請填寫正確的名稱與時間");
+                return;
+            }
+
+            const newCrop = {
+                id: 'custom-' + Date.now(),
+                name: name,
+                growthTime: totalMinutes,
+                emoji: emoji,
+                isCustom: true
+            };
+
+            customCrops.unshift(newCrop);
+            localStorage.setItem('town_custom_crops_v11', JSON.stringify(customCrops));
+            
+            initCropGrid();
+            startTimer(newCrop);
+            toggleMenu();
+            
+            document.getElementById('custom-name').value = '';
+            document.getElementById('custom-emoji').value = '';
+            document.getElementById('custom-days').value = '';
+            document.getElementById('custom-hours').value = '';
+            document.getElementById('custom-mins').value = '';
+        }
+
+        function startTimer(crop) {
+            const now = Date.now();
+            const timer = {
+                id: 't-' + now,
+                startTime: now, // 用於排序
+                name: crop.name,
+                endTime: now + (crop.growthTime * 60 * 1000),
+                totalDuration: crop.growthTime * 60 * 1000,
+                icon: crop.icon,
+                emoji: crop.emoji
+            };
+            activeTimers.push(timer);
+            saveData();
+            updateUI(true);
+            showToast(`${crop.name} 開始計時`);
+        }
+
+        function updateUI(rebuild = false) {
+            const list = document.getElementById('active-list');
+            const emptyMsg = document.getElementById('empty-msg');
+            const now = Date.now();
+
+            if (activeTimers.length === 0) {
+                emptyMsg.style.display = 'block';
+                list.innerHTML = '';
+                return;
+            }
+            emptyMsg.style.display = 'none';
+
+            // 排序邏輯
+            let sortedTimers = [...activeTimers];
+            if (sortMode === 'harvest') {
+                // 最快成熟的排在最前
+                sortedTimers.sort((a, b) => a.endTime - b.endTime);
+            } else {
+                // 最近設定的排在最前
+                sortedTimers.sort((a, b) => b.startTime - a.startTime);
+            }
+
+            // 如果排序或內容改變，我們重新繪製
+            if (rebuild) {
+                list.innerHTML = '';
+            }
+
+            // 為了不讓重新繪製閃爍，我們根據排序後的 id 順序檢查 DOM
+            sortedTimers.forEach((timer, index) => {
+                const timeLeft = timer.endTime - now;
+                const isDone = timeLeft <= 0;
+                let card = document.getElementById(timer.id);
+
+                // 檢查卡片是否存在於正確的位置，若順序不對則重新移動或創建
+                if (!card) {
+                    card = document.createElement('div');
+                    card.id = timer.id;
+                    card.className = `timer-card p-4 rounded-2xl shadow-sm animate-fade-in`;
+                    list.appendChild(card);
+                } else {
+                    // 確保順序
+                    if (list.children[index] !== card) {
+                        list.insertBefore(card, list.children[index]);
+                    }
+                }
+
+                const progress = Math.max(0, Math.min(100, (1 - timeLeft / timer.totalDuration) * 100));
+                let iconHtml = timer.icon 
+                    ? `<img src="${timer.icon}" class="w-full h-full object-contain">`
+                    : `<span class="text-2xl">${timer.emoji || '🌱'}</span>`;
+                
+                const endDateTime = new Date(timer.endTime);
+                const month = endDateTime.getMonth() + 1;
+                const date = endDateTime.getDate();
+                const expectTimeStr = `${month}/${date} ${endDateTime.getHours().toString().padStart(2,'0')}:${endDateTime.getMinutes().toString().padStart(2,'0')}`;
+
+                card.className = `timer-card p-4 rounded-2xl shadow-sm ${isDone ? 'done' : ''}`;
+                card.innerHTML = `
+                    <div class="icon-container mr-4">${iconHtml}</div>
+                    <div class="flex-1">
+                        <div class="flex justify-between items-end mb-1">
+                            <div>
+                                <span class="font-bold text-sm block">${timer.name}</span>
+                                <span class="text-[10px] text-stone-400">預計 ${expectTimeStr} 完成</span>
+                            </div>
+                            <span class="text-xs font-mono font-bold ${isDone ? 'text-amber-600' : 'text-stone-400'}">
+                                ${isDone ? '可收成' : formatTime(timeLeft)}
+                            </span>
+                        </div>
+                        <div class="w-full bg-stone-200 h-1.5 rounded-full overflow-hidden">
+                            <div class="h-full transition-all duration-1000 ${isDone ? 'bg-amber-400' : 'bg-green-600'}" style="width: ${progress}%"></div>
+                        </div>
+                    </div>
+                    <button onclick="removeTimer('${timer.id}')" class="ml-4 text-stone-300 active:scale-90 p-1"><i class="fas fa-times-circle"></i></button>
+                `;
+            });
+
+            // 移除已不在列表中的 DOM
+            const activeIds = sortedTimers.map(t => t.id);
+            Array.from(list.children).forEach(child => {
+                if (!activeIds.includes(child.id)) {
+                    child.remove();
+                }
+            });
+        }
+
+        function formatTime(ms) {
+            if (ms < 0) return "00d 00h 00m";
+            const s = Math.floor(ms / 1000);
+            const m = Math.floor(s / 60);
+            const h = Math.floor(m / 60);
+            const d = Math.floor(h / 24);
+            
+            return `${d.toString().padStart(2,'0')}d ${(h%24).toString().padStart(2,'0')}h ${(m%60).toString().padStart(2,'0')}m`;
+        }
+
+        function removeTimer(id) {
+            activeTimers = activeTimers.filter(t => t.id !== id);
+            saveData();
+            updateUI();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => toast.style.opacity = '0', 2000);
+        }
+
+        function saveData() {
+            localStorage.setItem('town_timers_v11', JSON.stringify(activeTimers));
+        }
+
+        setInterval(() => {
+            if (activeTimers.length > 0) {
+                updateUI();
+            }
+        }, 1000);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                updateUI(true); 
+            }
+        });
+
+        window.onload = () => {
+            const savedFavs = localStorage.getItem('town_favorites_v11');
+            if (savedFavs) {
+                try { favorites = JSON.parse(savedFavs); } catch(e) { favorites = []; }
+            }
+
+            const savedCrops = localStorage.getItem('town_custom_crops_v11');
+            if (savedCrops) {
+                try { customCrops = JSON.parse(savedCrops); } catch(e) { customCrops = []; }
+            }
+
+            const savedSort = localStorage.getItem('town_sort_mode');
+            if (savedSort) {
+                sortMode = savedSort;
+                document.getElementById('sort-harvest').classList.toggle('active', sortMode === 'harvest');
+                document.getElementById('sort-setup').classList.toggle('active', sortMode === 'setup');
+            }
+
+            initCropGrid();
+            const saved = localStorage.getItem('town_timers_v11');
+            if (saved) {
+                try {
+                    activeTimers = JSON.parse(saved);
+                    updateUI(true);
+                } catch(e) { activeTimers = []; }
+            }
+        };
+    </script>
+</body>
+</html>
